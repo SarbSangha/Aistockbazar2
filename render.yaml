@@ -1,0 +1,22 @@
+# Render Blueprint for AIStockBazar option 2 (ARC-1):
+# New > Blueprint, pick the aistockbazar2 repository, and Render creates the service.
+#
+# The free plan's disk is wiped on every deploy: the 30 ARC-1 images are seeded again on
+# start, but images uploaded through /admin only survive with external storage. For a
+# lasting catalogue set, under the service's Environment tab:
+#   DATABASE_URL       a Postgres URL (Render Postgres, Neon, Supabase, ...)
+#   STORAGE=s3, S3_ENDPOINT_URL, S3_PUBLIC_BUCKET, S3_PRIVATE_BUCKET,
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, MEDIA_BASE_URL (public bucket / CDN URL)
+#   SEED_ON_START=0    once real images are loaded
+services:
+  - type: web
+    name: aistockbazar2
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Uploads, edits and deletes need this value in an X-Admin-Token header (the /admin page asks for it).
+      # Render generates it; find it under the service's Environment tab.
+      - key: ADMIN_TOKEN
+        generateValue: true
