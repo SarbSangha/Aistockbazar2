@@ -8,10 +8,10 @@ from sqlalchemy import func, literal, select, update
 from sqlalchemy.orm import Session
 
 from .. import imaging, search, services
-from ..auth import require_admin
+from ..auth import Staff, audit, optional_staff, require_admin
 from ..config import MAX_UPLOAD_BYTES
 from ..db import get_db
-from ..models import Category, Image, Tag, collection_images, image_tags
+from ..models import Category, Image, Licence, Tag, collection_images, image_tags
 from ..models import Collection as CollectionModel
 from ..schemas import BulkResult, ImagePage, ImageUpdate, Kind, Mood
 from ..schemas import Image as ImageOut
@@ -41,14 +41,14 @@ def list_images(
     sort: Sort | None = Query(default=None, description="Defaults to relevance when searching, else newest"),
     page: int = Query(default=1, ge=1, le=1000),
     page_size: int = Query(default=24, ge=1, le=100),
-    status: Literal["published", "draft", "all"] = Query(default="published", description="Other than published needs the admin token"),
-    x_admin_token: str | None = Header(default=None),
+    status: Literal["published", "draft", "all"] = Query(default="published", description="Other than published needs an admin"),
+    staff: Staff | None = Depends(optional_staff),
     db: Session = Depends(get_db),
 ):
     if status == "published":
         stmt = services.published()
     else:
-        require_admin(x_admin_token)
+        require_admin(staff)
         stmt = select(Image) if status == "all" else select(Image).where(Image.status == status)
     words, implied_kind = search.parse(q)
     rank = None
@@ -194,7 +194,7 @@ def _raise(e: services.CatalogError):
 
 
 # Plain `def` endpoints run in FastAPI's thread pool, so resizing never blocks other requests.
-@router.post("", response_model=ImageOut, status_code=201, dependencies=[Depends(require_admin)])
+@router.post("", response_model=ImageOut, status_code=201)
 def upload_image(
     file: UploadFile = File(...),
     title: str = Form(..., min_length=3, max_length=200),
@@ -206,6 +206,7 @@ def upload_image(
     model_released: bool = Form(default=False),
     moods: str = Form(default="", description="Comma-separated: calm, festive, warm, bold"),
     status: Literal["published", "draft"] = Form(default="published"),
+    staff: Staff = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     try:
@@ -215,12 +216,14 @@ def upload_image(
             kind=kind, price_inr=price_inr, model_released=model_released, status=status,
             moods=services.clean_moods(moods),
         )
-        return services.image_out(services.create_image(db, data, meta))
+        image = services.create_image(db, data, meta)
+        audit(db, staff, "image.upload", image.code, image.title)
+        return services.image_out(image)
     except services.CatalogError as e:
         _raise(e)
 
 
-@router.post("/bulk", response_model=BulkResult, status_code=201, dependencies=[Depends(require_admin)])
+@router.post("/bulk", response_model=BulkResult, status_code=201)
 def bulk_upload(
     files: list[UploadFile] = File(..., description="Up to 50 images; titles come from the file names"),
     category: str = Form(...),
@@ -230,6 +233,7 @@ def bulk_upload(
     model_released: bool = Form(default=False),
     moods: str = Form(default=""),
     status: Literal["published", "draft"] = Form(default="published"),
+    staff: Staff = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     """Upload many images with shared details. For thousands, use the importer: python -m app.cli import."""
@@ -246,6 +250,8 @@ def bulk_upload(
             created.append(services.image_out(services.create_image(db, _read_upload(f), meta)))
         except services.CatalogError as e:
             errors.append({"file": f.filename, "status": e.status, "detail": e.detail})
+    if created:
+        audit(db, staff, "image.upload", ", ".join(c["code"] for c in created[:20]), f"{len(created)} images")
     return {"created": created, "errors": errors}
 
 
@@ -256,18 +262,27 @@ def title_from_filename(name: str) -> str:
     return title if len(title) >= 3 else f"Image {title}".strip()
 
 
-@router.patch("/{code}", response_model=ImageOut, dependencies=[Depends(require_admin)])
-def edit_image(code: str, body: ImageUpdate, db: Session = Depends(get_db)):
+@router.patch("/{code}", response_model=ImageOut)
+def edit_image(code: str, body: ImageUpdate, staff: Staff = Depends(require_admin), db: Session = Depends(get_db)):
     try:
-        image = services.update_image(db, _get(db, code, published_only=False), body.model_dump(exclude_unset=True))
+        changes = body.model_dump(exclude_unset=True)
+        image = services.update_image(db, _get(db, code, published_only=False), dict(changes))
+        audit(db, staff, "image.edit", image.code, ", ".join(sorted(changes)))
         return services.image_out(image)
     except services.CatalogError as e:
         _raise(e)
 
 
-@router.delete("/{code}", status_code=204, dependencies=[Depends(require_admin)])
-def delete_image(code: str, db: Session = Depends(get_db)):
-    services.delete_image(db, _get(db, code, published_only=False))
+@router.delete("/{code}", status_code=204)
+def delete_image(code: str, staff: Staff = Depends(require_admin), db: Session = Depends(get_db)):
+    image = _get(db, code, published_only=False)
+    licensed = db.scalar(select(func.count()).select_from(Licence).where(Licence.image_id == image.id))
+    if licensed:
+        raise HTTPException(status_code=409, detail=(
+            f"{licensed} customer{'s have' if licensed > 1 else ' has'} licensed this image, so it can't be deleted. "
+            "Make it a draft to hide it instead."))
+    services.delete_image(db, image)
+    audit(db, staff, "image.delete", image.code, image.title)
 
 
 @router.get("/{code}/download", dependencies=[Depends(require_admin)])

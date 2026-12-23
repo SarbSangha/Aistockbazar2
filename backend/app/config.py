@@ -57,6 +57,17 @@ CORS_ORIGINS = [
     if o.strip()
 ]
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN") or None
+
+# --- Accounts -------------------------------------------------------------------------
+# Google sign-in: the OAuth "Web application" client ID from Google Cloud. Unset hides the button.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip() or None
+# Session cookies are Secure on HTTPS automatically; set COOKIE_SECURE=0/1 to force it.
+COOKIE_SECURE = {"1": True, "0": False}.get(os.getenv("COOKIE_SECURE", ""), None)
+# Shown to customers who ask for a plan: how to pay until online payment is added.
+PAYMENT_INSTRUCTIONS = os.getenv(
+    "PAYMENT_INSTRUCTIONS",
+    "We'll email you payment details (UPI or bank transfer) and activate your plan once it's paid.",
+)
 SEED_ON_START = os.getenv("SEED_ON_START", "1") == "1"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(levelname)s %(name)s: %(message)s")

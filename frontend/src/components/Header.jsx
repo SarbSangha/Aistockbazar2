@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { useAuth } from '../auth';
 import Icon from '../icons';
 import { useHome } from '../pages/Home';
 import { useStore } from '../store';
@@ -6,6 +8,7 @@ import CategoryButtons from './CategoryButtons';
 export default function Header() {
   const { panel, togglePanel, navOpen, setNavOpen, openLibrary } = useHome();
   const { saved } = useStore();
+  const { user, account, openSignIn } = useAuth();
   return (
     <header>
       <div className="wrap bar">
@@ -20,6 +23,16 @@ export default function Header() {
           <a href="#collections">Collections</a><a href="#pricing">Pricing</a><a href="#licensing">Licensing</a>
         </nav>
         <div className="account">
+          {user ? (
+            <Link to="/account" id="signin" aria-label="Your account">
+              <Icon name="user" /><span className="word">Account</span>
+              {account && <b className="credits" title="Download credits left">{account.credits}</b>}
+            </Link>
+          ) : (
+            <button type="button" id="signin" onClick={() => openSignIn()} hidden={user === undefined}>
+              <Icon name="user" /><span className="word">Sign in</span>
+            </button>
+          )}
           <button type="button" id="saved" aria-label="Saved images" onClick={() => openLibrary('saved')}>
             <Icon name="heart" /><span>Saved</span><b id="count" hidden={!saved.length}>{saved.length}</b>
           </button>

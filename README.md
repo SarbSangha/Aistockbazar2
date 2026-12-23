@@ -56,12 +56,52 @@ Option 1 uses ports 8000 and 5174, so both versions can run at the same time.
 | Explore menu, collections | `GET /api/categories`, `GET /api/collections` |
 
 Saved images and download history stay in the visitor's browser (localStorage), as in the design.
-There are no accounts or payments yet; pricing and licence guidance are illustrative.
+
+## Accounts, plans and licences
+
+Customers sign up with email and password, or Google (set `GOOGLE_CLIENT_ID`; without it the
+button is hidden). Sessions are an HttpOnly cookie (30 days for customers, 7 for staff); the
+database keeps only a hash of each session, and passwords use scrypt.
+
+| Customer feature | API |
+| --- | --- |
+| Sign up, sign in, Google, sign out, change password | `POST /api/auth/signup`, `/login`, `/google`, `/logout`, `/password` |
+| Plans on offer | `GET /api/plans` |
+| Plan, credits, requests | `GET /api/account`, `POST /api/account/requests`, `DELETE /api/account/requests/{id}` |
+| License an image (1 credit; licensed images re-download free) | `POST /api/account/licences`, `GET /api/account/licences/{code}/download` |
+
+**How plans work.** A *subscription* plan gives its credits each period (month or year); unused
+credits roll over for `rollover_months`, then expire. An *image pack* gives credits valid for
+`validity_days`. Licensing spends the credit that expires soonest. Plans are edited in admin;
+the two seeded ones are the design's Subscription (₹9,999/month, 25 downloads) and Image pack.
+
+**Until online payment is added**, a customer clicks a plan, which files a request and shows
+`PAYMENT_INSTRUCTIONS`. They pay you offline (UPI, bank transfer, invoice); an owner then opens
+the request in admin and activates the plan, recording the method, amount and reference.
+
+**Adding online payment later (e.g. Razorpay).** The pieces are in place: subscriptions have
+`provider` and `provider_ref` columns, payments keep a method and the provider's payment id, and `billing.activate()` / `billing.extend()` already create
+the subscription, credits and payment record. A payment integration needs a checkout endpoint that
+creates the provider order, and a webhook that verifies the provider's signature and calls
+`activate` (first payment) or `extend` (renewals), with `method="razorpay"`.
+
+## Admin: team, customers and sales
+
+The first visit to **`/admin`** asks to create the owner account (when the server has an
+`ADMIN_TOKEN`, it asks for it once, to prove you run the site). After that everyone signs in with
+their own email and password (or Google):
+
+- **Owner**: Overview, Requests, Customers (activate, extend, cancel, add or remove credits, reset
+  passwords, disable), Plans, Sales (payments and licences), Upload, Library, Team, Activity.
+- **Contributor**: Upload and Library only.
+
+Every admin change is written to the Activity log with who made it; entries can't be edited.
+Images a customer has licensed can't be deleted (make them a draft instead).
+The `X-Admin-Token` header still works and acts as an owner, for the push tool and scripts.
 
 ## Admin: uploading images
 
-Open **`/admin`** (also "Contributors" in the footer) and enter the server's `ADMIN_TOKEN`
-(unset locally means open, with a warning). Upload JPEG, PNG or WebP files in batches, set
+Open **`/admin`** (also "Contributors" in the footer) and sign in as an owner or contributor. Upload JPEG, PNG or WebP files in batches, set
 category, type, price, tags and **ARC-1 moods**, and manage everything in the Library tab.
 Drop more than 40 files and the page switches to a compact list: every file gets the batch
 details and a title from its file name, and files the site already has show as "already on the site".
@@ -104,6 +144,8 @@ the catalogue so "View image" on the robot opens them. To re-render the robot, u
 
 `render.yaml` is a Render Blueprint: on Render choose **New > Blueprint**, pick this repository,
 and it builds the `Dockerfile` (one container: FastAPI serving the built React app) on the free
-plan with a generated `ADMIN_TOKEN` (see the service's Environment tab; `/admin` asks for it).
-The free plan's disk is wiped on every deploy, so the ARC-1 catalogue is re-seeded on start and
-uploads only last with `DATABASE_URL` (Postgres) and S3 storage set, as described in `render.yaml`.
+plan with a generated `ADMIN_TOKEN` (see the service's Environment tab; `/admin` asks for it once,
+to create the owner account). The free plan's disk is wiped on every deploy, so the ARC-1 catalogue
+is re-seeded on start, and **uploads, customer accounts, plans and licences only last with
+`DATABASE_URL` (Postgres) and S3 storage set**, as described in `render.yaml`. Set that up before
+real customers sign up. Optional settings: `GOOGLE_CLIENT_ID`, `PAYMENT_INSTRUCTIONS`.

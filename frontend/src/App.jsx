@@ -4,8 +4,10 @@ import Home from './pages/Home';
 import { useStore } from './store';
 
 const Admin = lazy(() => import('./pages/Admin'));
+const Account = lazy(() => import('./pages/Account'));
 
-function AdminPage() {
+/** The plain light layout shared by /account and /admin. */
+function Shell({ children }) {
   const { notice } = useStore();
   return (
     <div className="adm">
@@ -16,7 +18,7 @@ function AdminPage() {
         </div>
       </header>
       <Suspense fallback={<p className="wrap sec-pad t-sm muted">Loading…</p>}>
-        <Admin />
+        {children}
       </Suspense>
       <div id="notice" role="status">{notice}</div>
     </div>
@@ -27,7 +29,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
-      <Route path="/admin" element={<AdminPage />} />
+      <Route path="/admin" element={<Shell><Admin /></Shell>} />
+      <Route path="/account" element={<Shell><Account /></Shell>} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

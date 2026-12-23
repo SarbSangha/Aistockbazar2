@@ -176,9 +176,10 @@ def test_newsletter(client):
 
 
 def test_admin_session_and_drafts(client):
-    assert client.get("/api/admin/session").status_code == 401
+    anon = client.get("/api/admin/session").json()
+    assert anon["ok"] is False and anon["setup_needs_token"] is True
     s = client.get("/api/admin/session", headers=ADMIN).json()
-    assert s["protected"] and s["max_upload_mb"] > 0 and "image/jpeg" in s["types"]
+    assert s["ok"] and s["role"] == "owner" and s["protected"] and s["max_upload_mb"] > 0 and "image/jpeg" in s["types"]
     assert s["moods"] == ["calm", "festive", "warm", "bold"]
 
     files = {"file": ("draft.jpg", make_jpeg(900, 600, (10, 200, 90)), "image/jpeg")}

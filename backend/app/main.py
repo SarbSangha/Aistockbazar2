@@ -10,7 +10,7 @@ from sqlalchemy import text
 from . import config
 from .auth import warn_if_open
 from .db import engine, migrate
-from .routers import catalog, images
+from .routers import accounts, admin, catalog, images
 from .storage import IMMUTABLE, LocalStorage, get_storage
 
 
@@ -29,10 +29,14 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="AIStockBazar (ARC-1) API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(GZipMiddleware, minimum_size=1024)
-app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+# Credentials: the session cookie, when the frontend is served from another origin (VITE_API_BASE).
+app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"],
+                   allow_credentials=True)
 
 app.include_router(images.router)
 app.include_router(catalog.router)
+app.include_router(accounts.router)
+app.include_router(admin.router)
 
 
 class CachedStatic(StaticFiles):

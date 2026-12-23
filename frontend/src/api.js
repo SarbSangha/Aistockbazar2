@@ -1,7 +1,14 @@
 const BASE = import.meta.env.VITE_API_BASE || '';
 
-async function request(path, options) {
-  const res = await fetch(`${BASE}${path}`, options);
+// Sent on every call: the server refuses session-cookie changes without it (cross-site protection).
+const XRW = { 'X-Requested-With': 'aisb' };
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    credentials: BASE ? 'include' : 'same-origin',
+    ...options,
+    headers: { ...XRW, ...(options.headers || {}) },
+  });
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -45,36 +52,73 @@ export const api = {
 export const formatINR = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 export const formatCount = (n) => Number(n).toLocaleString('en-IN');
 
-/* ---------- admin ---------- */
-
-const TOKEN_KEY = 'arc.adminToken';
-export const adminToken = {
-  get: () => sessionStorage.getItem(TOKEN_KEY) || '',
-  set: (t) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY)),
-};
-
-const adminHeaders = (extra = {}) => {
-  const t = adminToken.get();
-  return t ? { ...extra, 'X-Admin-Token': t } : extra;
-};
-
 const json = (method, body) => ({
   method,
-  headers: adminHeaders({ 'Content-Type': 'application/json' }),
-  body: JSON.stringify(body),
+  headers: { 'Content-Type': 'application/json' },
+  body: body === undefined ? undefined : JSON.stringify(body),
 });
 
-export const adminApi = {
-  session: () => request('/api/admin/session', { headers: adminHeaders() }),
-  images: (params = {}) => {
-    const qs = new URLSearchParams(
-      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== 'any'),
-    );
-    return request(`/api/images?${qs}`, { headers: adminHeaders() });
+const query = (params = {}) => new URLSearchParams(
+  Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== 'any'),
+);
+
+/* ---------- customer accounts ---------- */
+
+export const authApi = {
+  config: () => request('/api/auth/config'),
+  me: () => request('/api/auth/me'),
+  signup: (body) => request('/api/auth/signup', json('POST', body)),
+  login: (body) => request('/api/auth/login', json('POST', body)),
+  google: (credential) => request('/api/auth/google', json('POST', { credential })),
+  logout: () => request('/api/auth/logout', json('POST')),
+  changePassword: (body) => request('/api/auth/password', json('POST', body)),
+  plans: () => request('/api/plans'),
+  account: () => request('/api/account'),
+  requestPlan: (plan, message = '') => request('/api/account/requests', json('POST', { plan, message })),
+  withdrawRequest: (id) => request(`/api/account/requests/${id}`, json('DELETE')),
+  licences: (params = {}) => request(`/api/account/licences?${query(params)}`),
+  license: (code) => request('/api/account/licences', json('POST', { code })),
+  /** Downloads a licensed original. Resolves to a Blob. */
+  async original(code) {
+    const res = await fetch(`${BASE}/api/account/licences/${encodeURIComponent(code)}/download`,
+      { credentials: BASE ? 'include' : 'same-origin', headers: XRW });
+    if (!res.ok) throw Object.assign(new Error(`Download failed (${res.status})`), { status: res.status });
+    return res.blob();
   },
+};
+
+/* ---------- admin ---------- */
+
+export const adminApi = {
+  session: () => request('/api/admin/session'),
+  setup: (body) => request('/api/admin/setup', json('POST', body)),
+  images: (params = {}) => request(`/api/images?${query(params)}`),
   update: (code, changes) => request(`/api/images/${encodeURIComponent(code)}`, json('PATCH', changes)),
-  remove: (code) => request(`/api/images/${encodeURIComponent(code)}`, { method: 'DELETE', headers: adminHeaders() }),
+  remove: (code) => request(`/api/images/${encodeURIComponent(code)}`, { method: 'DELETE' }),
   createCategory: (name) => request('/api/categories', json('POST', { name })),
+
+  stats: () => request('/api/admin/stats'),
+  plans: () => request('/api/admin/plans'),
+  createPlan: (body) => request('/api/admin/plans', json('POST', body)),
+  updatePlan: (id, body) => request(`/api/admin/plans/${id}`, json('PATCH', body)),
+  customers: (params) => request(`/api/admin/customers?${query(params)}`),
+  customer: (id) => request(`/api/admin/customers/${id}`),
+  createCustomer: (body) => request('/api/admin/customers', json('POST', body)),
+  updateCustomer: (id, body) => request(`/api/admin/customers/${id}`, json('PATCH', body)),
+  resetCustomerPassword: (id) => request(`/api/admin/customers/${id}/password-reset`, json('POST')),
+  activate: (id, body) => request(`/api/admin/customers/${id}/activate`, json('POST', body)),
+  extend: (id, body) => request(`/api/admin/customers/${id}/subscription/extend`, json('POST', body)),
+  cancel: (id, body) => request(`/api/admin/customers/${id}/subscription/cancel`, json('POST', body)),
+  adjustCredits: (id, body) => request(`/api/admin/customers/${id}/credits`, json('POST', body)),
+  requests: (params) => request(`/api/admin/requests?${query(params)}`),
+  declineRequest: (id) => request(`/api/admin/requests/${id}/decline`, json('POST')),
+  payments: (params) => request(`/api/admin/payments?${query(params)}`),
+  licences: (params) => request(`/api/admin/licences?${query(params)}`),
+  team: () => request('/api/admin/team'),
+  addStaff: (body) => request('/api/admin/team', json('POST', body)),
+  updateStaff: (id, body) => request(`/api/admin/team/${id}`, json('PATCH', body)),
+  resetStaffPassword: (id) => request(`/api/admin/team/${id}/password-reset`, json('POST')),
+  activity: (params) => request(`/api/admin/activity?${query(params)}`),
 
   /** Upload one image with its details. Uses XHR so the caller can show progress (0 to 1). */
   upload(file, fields, onProgress) {
@@ -84,7 +128,8 @@ export const adminApi = {
       Object.entries(fields).forEach(([k, v]) => form.append(k, Array.isArray(v) ? v.join(',') : String(v)));
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${BASE}/api/images`);
-      Object.entries(adminHeaders()).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+      xhr.withCredentials = !!BASE;
+      Object.entries(XRW).forEach(([k, v]) => xhr.setRequestHeader(k, v));
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
       xhr.onload = () => {
         let body = null;

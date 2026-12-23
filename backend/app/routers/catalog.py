@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import services
 from ..auth import require_admin
-from ..config import ADMIN_TOKEN, IS_SQLITE, MAX_UPLOAD_BYTES
+from ..config import IS_SQLITE
 from ..db import get_db
 from ..models import Category as CategoryModel
 from ..models import Collection as CollectionModel
@@ -117,19 +117,6 @@ def change_collection_images(slug: str, body: CollectionImages, db: Session = De
             )
         )
     return _collection_out(col, services.collection_counts(db))
-
-
-@router.get("/admin/session", tags=["admin"], dependencies=[Depends(require_admin)])
-def admin_session():
-    """Checks the admin token and tells the admin UI the upload limits."""
-    return {
-        "ok": True,
-        "protected": ADMIN_TOKEN is not None,
-        "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
-        "kinds": list(services.KINDS),
-        "moods": list(services.MOODS),
-        "types": ["image/jpeg", "image/png", "image/webp"],
-    }
 
 
 @router.post("/admin/known", tags=["admin"], dependencies=[Depends(require_admin)])

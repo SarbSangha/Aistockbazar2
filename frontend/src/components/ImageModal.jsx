@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, authApi } from '../api';
+import { useAuth } from '../auth';
 import { formatINR, kindName } from '../catalog';
 import Icon, { Svg } from '../icons';
 import { useHome } from '../pages/Home';
@@ -45,6 +46,7 @@ function Detail({ item, list }) {
         </div>
         <p>Free watermarked JPG for layout and review.</p>
         <p role="status" id="result">{h.detailStatus}</p>
+        <LicenceBox item={item} />
         <div className="actions">
           {list ? (
             <button type="button" onClick={() => h.openLibrary(list)}>Back to {list === 'saved' ? 'saved images' : 'downloads'}</button>
@@ -56,6 +58,100 @@ function Detail({ item, list }) {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Licensed originals: sign in, spend a credit once, then download any time. */
+function LicenceBox({ item }) {
+  const h = useHome();
+  const { user, account, requireUser, refreshAccount } = useAuth();
+  const [licensed, setLicensed] = useState(null); // null = unknown
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    setMsg('');
+    if (!user) { setLicensed(false); return undefined; }
+    let live = true;
+    setLicensed(null);
+    authApi.licences({ codes: item.code, page_size: 1 })
+      .then((r) => live && setLicensed(r.total > 0)).catch(() => live && setLicensed(false));
+    return () => { live = false; };
+  }, [user, item.code]);
+
+  const fetchOriginal = async () => {
+    const blob = await authApi.original(item.code);
+    saveBlob(blob, `AIStockBazar-${item.code}${EXT[blob.type] || '.jpg'}`);
+  };
+
+  const run = (fn) => async () => {
+    setBusy(true); setMsg('');
+    try { await fn(); } catch (e) { setMsg(e.message); } finally { setBusy(false); }
+  };
+
+  const license = run(async () => {
+    const r = await authApi.license(item.code);
+    setLicensed(true);
+    await fetchOriginal();
+    setMsg(r.spent ? `Licensed. ${r.credits} credit${r.credits === 1 ? '' : 's'} left.` : 'Downloaded again.');
+    refreshAccount().catch(() => {});
+  });
+
+  const plans = () => { h.closeModal('stay'); setTimeout(() => document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' }), 50); };
+
+  let body;
+  if (!user) {
+    body = (
+      <>
+        <p>Need it without the watermark? License the full-resolution original with a plan.</p>
+        <div className="actions">
+          <button type="button" className="outline" onClick={() => requireUser(() => {}, 'Sign in to license full-resolution originals.')}>Sign in to license</button>
+        </div>
+      </>
+    );
+  } else if (licensed) {
+    body = (
+      <>
+        <p className="ok">You’ve licensed this image.</p>
+        <div className="actions">
+          <button type="button" className="outline" disabled={busy} onClick={run(fetchOriginal)}>{busy ? 'Downloading…' : 'Download original'}</button>
+        </div>
+      </>
+    );
+  } else if (licensed === null || !account) {
+    body = <p>Checking your licences…</p>;
+  } else if (account.credits > 0) {
+    body = (
+      <>
+        <p>Standard licence, full resolution, no watermark. Uses 1 of your {account.credits} credit{account.credits === 1 ? '' : 's'}.</p>
+        <div className="actions">
+          <button type="button" className="outline" disabled={busy} onClick={license}>{busy ? 'Licensing…' : 'License and download'}</button>
+        </div>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <p>You have no download credits. Choose a plan or pack to license originals.</p>
+        <div className="actions"><button type="button" className="outline" onClick={plans}>See plans</button></div>
+      </>
+    );
+  }
+  return (
+    <div className="licence-box">
+      {body}
+      {msg && <p role="status">{msg}</p>}
     </div>
   );
 }

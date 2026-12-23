@@ -160,3 +160,32 @@
 .adm .bulk-list li:first-child { border-top: 0; }
 .adm .bulk-list .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm details.admin-card > summary { cursor: pointer; font-weight: 550; }
+
+/* Accounts, customers and the business tabs. */
+.adm .b-neutral{background:var(--subtle);color:var(--ink-2)}
+.adm .b-danger{background:var(--danger-soft);color:var(--danger)}
+.adm .tab .badge{margin-left:6px;height:18px;padding:0 6px}
+.adm .row-btn{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.adm .row-btn:last-child{border-bottom:0}
+.adm .row-btn:hover{background:var(--subtle)}
+.adm .avatar{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);font-weight:650}
+.adm .acct-grid,.adm .cust-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.adm .acct-big{font-size:2.6rem;font-weight:650;line-height:1;margin:6px 0 10px}
+.adm .acct-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.adm .acct-list li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:6px}
+.adm .acct-list li:first-child{border-top:0;padding-top:0}
+.adm .acct-plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.adm .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.adm .action-card{padding:18px;background:var(--bg)}
+.adm .edit-modal.wide{width:min(1080px,100%)}
+.adm .stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.adm .stat{display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color var(--t) var(--ease)}
+.adm .stat:hover{border-color:var(--ink)}
+.adm .stat-n{font-size:2rem;font-weight:650;line-height:1.1;font-variant-numeric:tabular-nums}
+.adm .stat.hot{border-color:var(--accent);background:var(--accent-soft)}
+.adm .lic-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.adm .lic-strip img{width:84px;height:63px;object-fit:cover;border-radius:8px;flex:none}
+.adm .temp-pw{display:block;font-size:15px;padding:10px 12px;background:var(--subtle);border-radius:8px;user-select:all;word-break:break-all}
+@media (max-width:860px){.adm .acct-grid,.adm .cust-grid{grid-template-columns:minmax(0,1fr)}.adm .tabs{overflow-x:auto}.adm .tab{white-space:nowrap}}
+@media (max-width:560px){.adm .form-grid{grid-template-columns:minmax(0,1fr)}}
+.adm .lic-strip figure{margin:0;flex:none}

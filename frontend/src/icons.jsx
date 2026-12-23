@@ -27,6 +27,8 @@ const art = {
   'arrow-left': '<path d="M19 12H5m6-6-6 6 6 6"/>',
   'chev-left': '<path d="m15 6-6 6 6 6"/>',
   'chev-right': '<path d="m9 6 6 6-6 6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.2 4-6.5 8-6.5s7.2 2.3 8 6.5"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
 };
 
 const open = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
