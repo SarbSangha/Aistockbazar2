@@ -2,7 +2,7 @@
 **/.venv
 **/__pycache__
 **/*.db
-**/data
+backend/data
 frontend/dist
 AIStockBazar-Source.zip
 AIStockBazar.html
