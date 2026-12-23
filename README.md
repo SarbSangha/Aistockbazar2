@@ -62,10 +62,32 @@ There are no accounts or payments yet; pricing and licence guidance are illustra
 
 Open **`/admin`** (also "Contributors" in the footer) and enter the server's `ADMIN_TOKEN`
 (unset locally means open, with a warning). Upload JPEG, PNG or WebP files in batches, set
-category, type, price, tags and **ARC-1 moods**, and manage everything in the Library tab. For
-thousands of files use the importer: `python -m app.cli import PHOTOS_DIR --csv photos.csv`
-(CSV columns include `moods`). Storage, renditions and production settings work as in option 1:
-see `backend/app/config.py`.
+category, type, price, tags and **ARC-1 moods**, and manage everything in the Library tab.
+Drop more than 40 files and the page switches to a compact list: every file gets the batch
+details and a title from its file name, and files the site already has show as "already on the site".
+
+### Thousands of images
+
+From any computer with Python 3.9+ (nothing to install), send a whole folder to the live site:
+
+```bash
+python tools/push_images.py PHOTOS_DIR --site https://aistockbazar2.onrender.com --category-from-folder --create-categories
+python tools/push_images.py PHOTOS_DIR --site https://aistockbazar2.onrender.com --csv photos.csv   # titles, tags, moods per file
+```
+
+It asks for the admin token, skips files the site already has (so after a stop, run the same
+command again), retries while a sleeping free Render service wakes, and writes every result to
+`push-results-<time>.csv`. Other options: `--category`, `--tags`, `--moods`, `--kind`, `--price`,
+`--draft`, `--dry-run`. CSV columns: `file,title,category,tags,description,kind,price_inr,model_released,moods`.
+
+On the server itself, `python -m app.cli import PHOTOS_DIR --csv photos.csv` imports straight
+into the database and storage. Tested with 20,000 images: listing, search, filters and
+recommendations all answer in under 0.2 s.
+
+**Keeping them:** the free Render plan wipes its disk on every deploy, so uploads only last until
+the next one. Set `DATABASE_URL` (Postgres) and `STORAGE=s3` with a bucket (see `render.yaml`)
+before loading the real catalogue. Storage, renditions and production settings work as in
+option 1: see `backend/app/config.py`.
 
 ## The robot
 

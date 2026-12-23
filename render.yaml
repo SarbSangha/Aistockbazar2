@@ -20,3 +20,6 @@ services:
       # Render generates it; find it under the service's Environment tab.
       - key: ADMIN_TOKEN
         generateValue: true
+      # The free plan has 512 MB of memory: resize one upload at a time so big photos can't exhaust it.
+      - key: PROCESS_CONCURRENCY
+        value: "1"

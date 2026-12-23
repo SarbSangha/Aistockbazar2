@@ -14,7 +14,7 @@ from ..db import get_db
 from ..models import Category as CategoryModel
 from ..models import Collection as CollectionModel
 from ..models import Image, Subscriber, collection_images, utcnow
-from ..schemas import Category, CategoryIn, Collection, CollectionImages, CollectionIn, Message, Subscribe
+from ..schemas import Category, CategoryIn, Collection, CollectionImages, CollectionIn, KnownFiles, Message, Subscribe
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 
@@ -130,6 +130,17 @@ def admin_session():
         "moods": list(services.MOODS),
         "types": ["image/jpeg", "image/png", "image/webp"],
     }
+
+
+@router.post("/admin/known", tags=["admin"], dependencies=[Depends(require_admin)])
+def known_files(body: KnownFiles, db: Session = Depends(get_db)):
+    """Which of these file hashes (SHA-256 of the original) are already in the catalogue.
+
+    Bulk uploaders ask before sending, so a stopped upload of thousands can simply be run again.
+    """
+    wanted = {h.lower() for h in body.sha256}
+    rows = db.execute(select(Image.sha256, Image.code).where(Image.sha256.in_(wanted))).all()
+    return {"known": {sha: code for sha, code in rows}}
 
 
 @router.post("/newsletter", response_model=Message)

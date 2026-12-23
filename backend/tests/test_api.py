@@ -194,3 +194,46 @@ def test_admin_session_and_drafts(client):
     public = client.get("/api/images", params={"page_size": 100}).json()
     assert everything["total"] == public["total"] + drafts.json()["total"]
     client.delete(f"/api/images/{code}", headers=ADMIN)
+
+
+def test_known_files_for_resumable_pushes(client):
+    import hashlib
+
+    data = make_jpeg(color=(12, 140, 90))
+    digest = hashlib.sha256(data).hexdigest()
+    other = "0" * 64
+    body = {"sha256": [digest, other]}
+    assert client.post("/api/admin/known", json=body).status_code == 401
+    assert client.post("/api/admin/known", json=body, headers=ADMIN).json() == {"known": {}}
+
+    made = client.post(
+        "/api/images", headers=ADMIN, files={"file": ("teal.jpg", data, "image/jpeg")},
+        data={"title": "Teal test card", "category": "travel"},
+    ).json()
+    known = client.post("/api/admin/known", json=body, headers=ADMIN).json()["known"]
+    assert known == {digest: made["code"]}
+    # The same file again is refused as a duplicate, which uploaders treat as "already there".
+    again = client.post(
+        "/api/images", headers=ADMIN, files={"file": ("teal-again.jpg", data, "image/jpeg")},
+        data={"title": "Teal test card", "category": "travel"},
+    )
+    assert again.status_code == 409
+    assert client.post("/api/admin/known", json={"sha256": ["not-a-hash"]}, headers=ADMIN).status_code == 422
+    client.delete(f"/api/images/{made['code']}", headers=ADMIN)
+
+
+def test_parallel_uploads_do_not_lock(client):
+    """Several uploads saving at once all succeed (SQLite used to refuse some with "database is locked")."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def up(i):
+        return client.post(
+            "/api/images", headers=ADMIN, files={"file": (f"p{i}.jpg", make_jpeg(800, 600, (i * 9 % 256, 30, 200)), "image/jpeg")},
+            data={"title": f"Parallel {i}", "category": "travel", "tags": f"parallel,t{i}"},
+        )
+
+    with ThreadPoolExecutor(6) as pool:
+        results = list(pool.map(up, range(18)))
+    assert [r.status_code for r in results] == [201] * 18
+    for r in results:
+        client.delete(f"/api/images/{r.json()['code']}", headers=ADMIN)
