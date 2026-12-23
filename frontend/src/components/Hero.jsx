@@ -18,8 +18,8 @@ const Movie = memo(function Movie({ onAskHere }) {
           <button type="button" key={i} data-view={VIDEO_PRINTS[i].code}><img alt={VIDEO_PRINTS[i].title} src={VIDEO_PRINTS[i].src} /></button>
         ))}
       </div>
-      <canvas id="print" width="1068" height="712" aria-hidden="true" />
-      <canvas id="signals" width="1068" height="712" aria-hidden="true" />
+      <canvas id="print" width="2136" height="1424" aria-hidden="true" />
+      <canvas id="signals" width="2136" height="1424" aria-hidden="true" />
       <button type="button" id="hello" aria-label="Say hello to ARC-1" />
       <div id="speech" role="status" hidden />
       <button type="button" id="held" aria-label="View image held by ARC-1"><span><Icon name="image" />View image</span></button>

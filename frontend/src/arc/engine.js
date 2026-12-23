@@ -11,6 +11,10 @@
 import { iconSvg } from '../icons';
 
 const W = 1068, H = 712, FRAMES = 162, FPS = 18;
+// The canvases hold twice the pixels of the 1068 x 712 scene coordinates, so the robot and the
+// print it holds stay sharp on large and high-density screens. All drawing still uses scene units.
+const SCALE = 2;
+const sharpen = (ctx) => { ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); ctx.imageSmoothingQuality = 'high'; return ctx; };
 
 export function createArcEngine({ track, grips, silhouettes }, hooks) {
   const $ = (s) => document.querySelector(s);
@@ -24,7 +28,7 @@ export function createArcEngine({ track, grips, silhouettes }, hooks) {
   const frame = (fn) => requestAnimationFrame((t) => { if (alive) fn(t); });
 
   const v = $('#hero video'), pause = $('#pause'), held = $('#held');
-  const printLayer = $('#print'), fx = $('#signals'), pen = printLayer.getContext('2d'), glow = fx.getContext('2d');
+  const printLayer = $('#print'), fx = $('#signals'), pen = sharpen(printLayer.getContext('2d')), glow = sharpen(fx.getContext('2d'));
   const launcher = $('#ask'), cue = $('#cue'), movie = $('.movie');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const dialogOpen = () => hooks.modalOpen() || hooks.guideOpen();
@@ -340,8 +344,8 @@ export function createArcEngine({ track, grips, silhouettes }, hooks) {
     on(document, 'pointerout', (e) => { if (!e.relatedTarget) { highlighted = null; context(); } });
     // Keep the exact movie pixels, including any print selected in search.
     const plate = document.createElement('canvas');
-    plate.width = W; plate.height = 972;
-    const imageLayer = plate.getContext('2d');
+    plate.width = W * SCALE; plate.height = 972 * SCALE;
+    const imageLayer = sharpen(plate.getContext('2d'));
     let progressAtLoad = false, lastPrint = '', floatStart = 0, lastPaint = -1;
     function isolate(i) {
       const [, , c, d] = track[i];
@@ -350,7 +354,7 @@ export function createArcEngine({ track, grips, silhouettes }, hooks) {
         pen.save(); pen.globalCompositeOperation = 'destination-in'; pen.fill(outline, 'evenodd'); pen.restore();
         imageLayer.clearRect(0, 0, W, 972);
         imageLayer.drawImage(engine, (i % 12) * 308, Math.floor(i / 12) * 132, 308, 132, 227, 706, 616, 264);
-        imageLayer.drawImage(printLayer, 0, 0);
+        imageLayer.drawImage(printLayer, 0, 0, W, H);
         baseLayer.clearRect(0, 0, 308, 132);
         baseLayer.drawImage(engine, (i % 12) * 308, Math.floor(i / 12) * 132, 308, 132, 0, 0, 308, 132);
         jet.style.left = 534 + 12 * Math.sin((i * Math.PI) / 81) + 'px';
@@ -364,7 +368,7 @@ export function createArcEngine({ track, grips, silhouettes }, hooks) {
     }
     function redraw() {
       pen.clearRect(0, 0, W, H);
-      pen.drawImage(plate, 0, 0);
+      pen.drawImage(plate, 0, 0, W, 972);
       const item = handed;
       if (!item) return;
       const [a, b, c, d] = track[frameIndex];
@@ -386,7 +390,7 @@ export function createArcEngine({ track, grips, silhouettes }, hooks) {
         }
         p.restore();
         for (const outline of grips[frameIndex]) {
-          p.save(); path(p, outline); p.clip(); p.drawImage(plate, 0, 0); p.restore();
+          p.save(); path(p, outline); p.clip(); p.drawImage(plate, 0, 0, W, 972); p.restore();
         }
       };
       update(pen);
